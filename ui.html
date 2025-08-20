@@ -66,6 +66,29 @@
             border-bottom-color: #18a0fb;
             color: #18a0fb;
         }
+
+        .view-toggle {
+            display: flex;
+            background: #f0f0f0;
+            border-radius: 6px;
+            margin-bottom: 16px;
+            overflow: hidden;
+        }
+
+        .view-toggle button {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 8px 12px;
+            font-size: 11px;
+            cursor: pointer;
+            color: #666;
+        }
+
+        .view-toggle button.active {
+            background: #18a0fb;
+            color: white;
+        }
         
         .content {
             max-height: 400px;
@@ -86,6 +109,116 @@
             margin: 0 -8px;
             padding: 8px;
             border-radius: 4px;
+        }
+
+        .group-item {
+            margin-bottom: 16px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .group-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            background: #f8f9fa;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .group-header:hover {
+            background: #f0f0f0;
+        }
+
+        .group-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .group-value {
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .group-count {
+            font-size: 11px;
+            color: #666;
+            background: #e0e0e0;
+            padding: 2px 6px;
+            border-radius: 12px;
+        }
+
+        .group-actions {
+            display: flex;
+            gap: 4px;
+        }
+
+        .group-actions button {
+            padding: 4px 8px;
+            font-size: 10px;
+            border-radius: 4px;
+        }
+
+        .group-content {
+            padding: 0;
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.2s ease;
+        }
+
+        .group-content.expanded {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .component-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 16px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+        }
+
+        .component-item:hover {
+            background: #f8f9fa;
+        }
+
+        .component-item:last-child {
+            border-bottom: none;
+        }
+
+        .component-name {
+            flex: 1;
+            font-size: 12px;
+            color: #333;
+        }
+
+        .component-parent {
+            font-size: 10px;
+            color: #999;
+            margin-left: 4px;
+        }
+
+        .edit-input {
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 12px;
+            width: 60px;
+        }
+
+        .rename-input {
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 12px;
+            flex: 1;
         }
         
         .spacing-name {
@@ -171,6 +304,11 @@
     <div id="results" style="display: none;">
         <div id="summary" class="summary"></div>
         
+        <div class="view-toggle">
+            <button id="view-groups" class="active">By Spacing Value</button>
+            <button id="view-list">Individual List</button>
+        </div>
+        
         <div class="tabs">
             <div class="tab active" data-tab="all">All</div>
             <div class="tab" data-tab="auto-layout">Auto-layout</div>
@@ -179,7 +317,8 @@
         </div>
         
         <div class="content">
-            <div id="spacing-list"></div>
+            <div id="spacing-groups" style="display: block;"></div>
+            <div id="spacing-list" style="display: none;"></div>
         </div>
         
         <div class="export-section">
@@ -193,6 +332,26 @@
     <script>
         let currentData = null;
         let currentTab = 'all';
+        let currentView = 'groups';
+
+        // View toggle
+        document.getElementById('view-groups').addEventListener('click', () => {
+            currentView = 'groups';
+            document.getElementById('view-groups').classList.add('active');
+            document.getElementById('view-list').classList.remove('active');
+            document.getElementById('spacing-groups').style.display = 'block';
+            document.getElementById('spacing-list').style.display = 'none';
+            if (currentData) displayContent();
+        });
+
+        document.getElementById('view-list').addEventListener('click', () => {
+            currentView = 'list';
+            document.getElementById('view-list').classList.add('active');
+            document.getElementById('view-groups').classList.remove('active');
+            document.getElementById('spacing-groups').style.display = 'none';
+            document.getElementById('spacing-list').style.display = 'block';
+            if (currentData) displayContent();
+        });
 
         // Tab switching
         document.querySelectorAll('.tab').forEach(tab => {
@@ -200,9 +359,7 @@
                 document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
                 tab.classList.add('active');
                 currentTab = tab.dataset.tab;
-                if (currentData) {
-                    displaySpacings(currentData.spacings);
-                }
+                if (currentData) displayContent();
             });
         });
 
@@ -234,7 +391,7 @@
                 showResults(data);
             } else if (type === 'error') {
                 showError(message);
-            } else if (type === 'highlighted') {
+            } else if (type === 'highlighted' || type === 'spacing-modified' || type === 'node-renamed') {
                 showFeedback(message);
             }
         };
@@ -252,7 +409,15 @@
             document.getElementById('results').style.display = 'block';
             
             displaySummary(data.summary);
-            displaySpacings(data.spacings);
+            displayContent();
+        }
+
+        function displayContent() {
+            if (currentView === 'groups') {
+                displayGroups(currentData.groups);
+            } else {
+                displaySpacings(currentData.spacings);
+            }
         }
 
         function displaySummary(summary) {
@@ -262,9 +427,46 @@
             summaryEl.innerHTML = `
                 <div class="summary-title">Analysis Summary</div>
                 <div class="summary-item"><strong>Total spacings:</strong> ${summary.totalSpacings}</div>
+                <div class="summary-item"><strong>Components:</strong> ${summary.totalComponents}</div>
                 <div class="summary-item"><strong>Most common:</strong> ${mostCommon.map(item => `${item.value}px (${item.count}×)`).join(', ')}</div>
                 ${summary.outliers.length > 0 ? `<div class="summary-item"><strong>Outliers:</strong> ${summary.outliers.join('px, ')}px</div>` : ''}
             `;
+        }
+
+        function displayGroups(groups) {
+            const filteredGroups = currentTab === 'all' ? groups : groups.filter(g => g.type === currentTab);
+            const groupsEl = document.getElementById('spacing-groups');
+            
+            if (filteredGroups.length === 0) {
+                groupsEl.innerHTML = '<div class="empty-state">No spacing groups found for this category.</div>';
+                return;
+            }
+
+            groupsEl.innerHTML = filteredGroups.map(group => `
+                <div class="group-item">
+                    <div class="group-header" onclick="toggleGroup('${group.value}-${group.type}')">
+                        <div class="group-title">
+                            <span class="spacing-value ${group.type}">${group.value}px</span>
+                            <span class="group-count">${group.count} uses</span>
+                        </div>
+                        <div class="group-actions" onclick="event.stopPropagation()">
+                            <button onclick="selectGroup('${group.value}', '${group.type}')" class="secondary">Select All</button>
+                            <button onclick="editGroup('${group.value}', '${group.type}')" ${group.type === 'manual' ? 'disabled' : ''}>Edit</button>
+                        </div>
+                    </div>
+                    <div class="group-content" id="group-${group.value}-${group.type}">
+                        ${group.components.map(component => `
+                            <div class="component-item">
+                                <div class="component-name" onclick="highlightComponent('${component.nodeId}')" style="cursor: pointer; flex: 1;">
+                                    ${component.name}
+                                    <span class="component-parent" onclick="event.stopPropagation(); highlightParent('${component.parentName}')" style="cursor: pointer; text-decoration: underline;">in ${component.parentName}</span>
+                                </div>
+                                <button onclick="event.stopPropagation(); renameComponent('${component.nodeId}', '${component.name}')" class="secondary">Rename</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
         }
 
         function displaySpacings(spacings) {
@@ -277,8 +479,11 @@
             }
             
             listEl.innerHTML = filteredSpacings.map(spacing => `
-                <div class="spacing-item" onclick="highlightSpacing('${spacing.id}')">
-                    <div class="spacing-name">${spacing.name}</div>
+                <div class="spacing-item">
+                    <div class="spacing-name" onclick="highlightSpacing('${spacing.id}')" style="cursor: pointer; flex: 1;">
+                        ${spacing.name}
+                        ${spacing.parentName ? `<span class="component-parent" onclick="event.stopPropagation(); highlightParent('${spacing.parentName}')" style="cursor: pointer; text-decoration: underline;">in ${spacing.parentName}</span>` : ''}
+                    </div>
                     <div class="spacing-value ${spacing.type}">${spacing.value}px</div>
                 </div>
             `).join('');
@@ -286,6 +491,76 @@
 
         function highlightSpacing(spacingId) {
             parent.postMessage({ pluginMessage: { type: 'highlight-spacing', nodeId: spacingId } }, '*');
+        }
+
+        function toggleGroup(groupId) {
+            const content = document.getElementById('group-' + groupId);
+            if (content.classList.contains('expanded')) {
+                content.classList.remove('expanded');
+            } else {
+                content.classList.add('expanded');
+            }
+        }
+
+        function selectGroup(value, type) {
+            const group = currentData.groups.find(g => g.value == value && g.type === type);
+            if (group) {
+                const nodeIds = group.components.map(c => c.nodeId);
+                parent.postMessage({ 
+                    pluginMessage: { 
+                        type: 'highlight-group', 
+                        nodeIds: nodeIds 
+                    } 
+                }, '*');
+            }
+        }
+
+        function editGroup(value, type) {
+            const newSpacing = prompt(`Enter new spacing value (currently ${value}px):`);
+            if (newSpacing && !isNaN(newSpacing)) {
+                const group = currentData.groups.find(g => g.value == value && g.type === type);
+                if (group) {
+                    const nodeIds = group.components.map(c => c.nodeId);
+                    parent.postMessage({ 
+                        pluginMessage: { 
+                            type: 'modify-spacing', 
+                            nodeIds: nodeIds,
+                            newSpacing: parseFloat(newSpacing)
+                        } 
+                    }, '*');
+                }
+            }
+        }
+
+        function highlightComponent(nodeId) {
+            parent.postMessage({ 
+                pluginMessage: { 
+                    type: 'highlight-group', 
+                    nodeIds: [nodeId] 
+                } 
+            }, '*');
+        }
+
+        function renameComponent(nodeId, currentName) {
+            const newName = prompt(`Enter new name for "${currentName}":`);
+            if (newName && newName.trim() !== '') {
+                parent.postMessage({ 
+                    pluginMessage: { 
+                        type: 'rename-node', 
+                        nodeId: nodeId,
+                        newName: newName.trim()
+                    } 
+                }, '*');
+            }
+        }
+
+        function highlightParent(parentName) {
+            parent.postMessage({ 
+                pluginMessage: { 
+                    type: 'highlight-by-name', 
+                    nodeName: parentName
+                } 
+            }, '*');
         }
 
         function downloadFile(filename, content) {

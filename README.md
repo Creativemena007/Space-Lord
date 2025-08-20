@@ -1,33 +1,55 @@
 # Space Lord - Spacing Inspector
 
-A Figma plugin that analyzes and reports on spacing patterns within your designs.
+A comprehensive Figma plugin for analyzing, managing, and standardizing spacing in your designs.
 
-## Features
+## ✨ Key Features
 
-- **Auto-layout Analysis**: Detects `itemSpacing` values in auto-layout frames
-- **Manual Spacing Detection**: Measures gaps between adjacent components
-- **Padding Analysis**: Calculates distance from frame edges to child components
-- **Pattern Recognition**: Identifies common spacing values and outliers
-- **Interactive Navigation**: Click spacing values to highlight components on canvas
+### **Component-Centric Analysis**
+- **Grouped View**: See which components use each spacing value
+- **Usage Count**: Understand spacing frequency and patterns
+- **Smart Organization**: Group by spacing value with expandable details
+
+### **Direct Editing & Management**
+- **Bulk Spacing Updates**: Modify spacing for multiple components simultaneously
+- **Component Renaming**: Rename frames and components directly in the plugin
+- **Real-time Preview**: See changes instantly on canvas
+
+### **Advanced Workflow**
+- **Pattern Recognition**: Identify common spacing values and outliers  
+- **Interactive Navigation**: Click to select and highlight components
+- **Batch Operations**: Select all components using specific spacing values
 - **Export Options**: Download analysis as JSON or CSV
 
-## Usage
+## 🚀 Usage
 
-1. Select a frame, component, or instance in Figma
-2. Click "Analyze" in the plugin panel
-3. Review spacing data organized by type (Auto-layout, Manual, Padding)
-4. Click any spacing value to navigate to and select the related components
-5. Export data for further analysis or documentation
+1. **Select** a frame, component, or instance in Figma
+2. **Analyze** - Click "Analyze" to inspect spacing patterns
+3. **View** - Toggle between grouped view and individual list
+4. **Manage** - Use "Select All", "Edit", and "Rename" for bulk operations
+5. **Export** - Download data for documentation or further analysis
 
-## Analysis Summary
+## 📊 Analysis Summary
 
 The plugin provides:
-- Total spacing count
-- Most frequently used spacing values
-- Outlier detection for inconsistent spacing
-- Color-coded spacing types for easy identification
+- **Total spacing count** and component count
+- **Most frequently used** spacing values with usage frequency
+- **Outlier detection** for inconsistent spacing patterns
+- **Color-coded spacing types** for easy visual identification
 
-## Development
+## 🎯 New Capabilities
+
+### **Component Groups View**
+- Group components by spacing value (e.g., "24px spacing (8 components)")
+- Expandable details showing which specific components use each spacing
+- Bulk operations on entire spacing groups
+
+### **Direct Actions**
+- **Select All**: Highlight all components using a specific spacing value
+- **Edit**: Change spacing for entire groups at once
+- **Rename**: Update component names directly in the plugin
+- **Real-time Updates**: See changes immediately reflected in analysis
+
+## 💻 Development
 
 ```bash
 npm install
@@ -36,8 +58,8 @@ npm run build
 
 Import the plugin in Figma via Plugins > Development > Import plugin from manifest...
 
-## Spacing Types
+## 🎨 Spacing Types
 
-- **Auto-layout** (blue): Spacing from `itemSpacing` property
-- **Manual** (orange): Calculated distances between component boundaries  
-- **Padding** (green): Distance from container edges to child components
+- **Auto-layout** (blue): Spacing from `itemSpacing` property - **Editable**
+- **Manual** (orange): Calculated distances between component boundaries - **View Only**
+- **Padding** (green): Distance from container edges to child components - **Editable**

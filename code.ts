@@ -9,20 +9,45 @@ interface SpacingData {
   direction: 'horizontal' | 'vertical' | 'all';
   components: string[];
   nodeIds: string[];
+  parentName?: string;
+  canModify: boolean;
+}
+
+interface ComponentGroup {
+  value: number;
+  type: 'auto-layout' | 'manual' | 'padding';
+  count: number;
+  components: Array<{
+    name: string;
+    nodeId: string;
+    parentName: string;
+    spacingIds: string[];
+  }>;
+  direction: 'horizontal' | 'vertical' | 'mixed';
 }
 
 interface SpacingAnalysis {
   spacings: SpacingData[];
+  groups: ComponentGroup[];
   summary: {
     mostCommon: Array<{ value: number; count: number }>;
     outliers: number[];
     totalSpacings: number;
+    totalComponents: number;
   };
 }
 
 figma.showUI(__html__, { width: 400, height: 600 });
 
-figma.ui.onmessage = (msg: { type: string; nodeId?: string }) => {
+figma.ui.onmessage = (msg: { 
+  type: string; 
+  nodeId?: string; 
+  groupValue?: number; 
+  newSpacing?: number;
+  nodeIds?: string[];
+  newName?: string;
+  nodeName?: string;
+}) => {
   if (msg.type === 'analyze-spacing') {
     const selection = figma.currentPage.selection;
     
@@ -53,6 +78,22 @@ figma.ui.onmessage = (msg: { type: string; nodeId?: string }) => {
     highlightSpacing(msg.nodeId);
   }
 
+  if (msg.type === 'highlight-group' && msg.nodeIds) {
+    highlightGroup(msg.nodeIds);
+  }
+
+  if (msg.type === 'modify-spacing' && msg.newSpacing !== undefined) {
+    modifySpacing(msg.nodeIds || [], msg.newSpacing);
+  }
+
+  if (msg.type === 'rename-node' && msg.nodeId && msg.newName) {
+    renameNode(msg.nodeId, msg.newName);
+  }
+
+  if (msg.type === 'highlight-by-name' && msg.nodeName) {
+    highlightByName(msg.nodeName);
+  }
+
   if (msg.type === 'close') {
     figma.closePlugin();
   }
@@ -73,7 +114,9 @@ function analyzeSpacing(frame: FrameNode): SpacingAnalysis {
       value: frame.itemSpacing,
       direction: frame.layoutMode === 'HORIZONTAL' ? 'horizontal' : 'vertical',
       components: children.map(child => child.name),
-      nodeIds: [frame.id]
+      nodeIds: [frame.id],
+      parentName: frame.name,
+      canModify: true
     });
   }
 
@@ -107,7 +150,9 @@ function analyzeSpacing(frame: FrameNode): SpacingAnalysis {
         value: Math.round(horizontalGap),
         direction: 'horizontal',
         components: [current.name, next.name],
-        nodeIds: [current.id, next.id]
+        nodeIds: [current.id, next.id],
+        parentName: frame.name,
+        canModify: false
       });
     }
 
@@ -119,7 +164,9 @@ function analyzeSpacing(frame: FrameNode): SpacingAnalysis {
         value: Math.round(verticalGap),
         direction: 'vertical',
         components: [current.name, next.name],
-        nodeIds: [current.id, next.id]
+        nodeIds: [current.id, next.id],
+        parentName: frame.name,
+        canModify: false
       });
     }
   }
@@ -143,7 +190,9 @@ function analyzeSpacing(frame: FrameNode): SpacingAnalysis {
           value: Math.round(topPadding),
           direction: 'vertical',
           components: [frame.name, child.name],
-          nodeIds: [frame.id, child.id]
+          nodeIds: [frame.id, child.id],
+          parentName: frame.name,
+          canModify: true
         });
       }
 
@@ -157,11 +206,16 @@ function analyzeSpacing(frame: FrameNode): SpacingAnalysis {
           value: Math.round(leftPadding),
           direction: 'horizontal',
           components: [frame.name, child.name],
-          nodeIds: [frame.id, child.id]
+          nodeIds: [frame.id, child.id],
+          parentName: frame.name,
+          canModify: true
         });
       }
     });
   }
+
+  // Generate component groups
+  const groups = generateComponentGroups(spacings);
 
   // Generate summary
   const values = spacings.map(s => s.value);
@@ -177,19 +231,68 @@ function analyzeSpacing(frame: FrameNode): SpacingAnalysis {
 
   const outliers = values.filter(val => valueCounts[val] === 1);
 
+  const allNodeIds: string[] = [];
+  spacings.forEach(s => allNodeIds.push(...s.nodeIds));
+  const uniqueComponents = new Set(allNodeIds).size;
+
   return {
     spacings,
+    groups,
     summary: {
       mostCommon,
       outliers,
-      totalSpacings: spacings.length
+      totalSpacings: spacings.length,
+      totalComponents: uniqueComponents
     }
   };
 }
 
+function generateComponentGroups(spacings: SpacingData[]): ComponentGroup[] {
+  const groupMap = new Map<string, ComponentGroup>();
+
+  spacings.forEach(spacing => {
+    const key = `${spacing.value}-${spacing.type}`;
+    
+    if (!groupMap.has(key)) {
+      groupMap.set(key, {
+        value: spacing.value,
+        type: spacing.type,
+        count: 0,
+        components: [],
+        direction: spacing.direction as 'horizontal' | 'vertical' | 'mixed'
+      });
+    }
+
+    const group = groupMap.get(key)!;
+    group.count++;
+
+    // Add components to group
+    spacing.nodeIds.forEach((nodeId, index) => {
+      const existingComponent = group.components.find(c => c.nodeId === nodeId);
+      if (!existingComponent) {
+        group.components.push({
+          name: spacing.components[index] || 'Unknown',
+          nodeId,
+          parentName: spacing.parentName || 'Unknown',
+          spacingIds: [spacing.id]
+        });
+      } else {
+        existingComponent.spacingIds.push(spacing.id);
+      }
+    });
+
+    // Update direction if mixed
+    if (group.direction !== spacing.direction && group.direction !== 'mixed') {
+      group.direction = 'mixed';
+    }
+  });
+
+  return Array.from(groupMap.values()).sort((a, b) => b.count - a.count);
+}
+
 let currentSpacingData: SpacingAnalysis | null = null;
 
-function highlightSpacing(spacingId: string) {
+async function highlightSpacing(spacingId: string) {
   if (!currentSpacingData) return;
   
   const spacing = currentSpacingData.spacings.find(s => s.id === spacingId);
@@ -197,12 +300,12 @@ function highlightSpacing(spacingId: string) {
 
   // Find the nodes by ID and select them
   const nodes: SceneNode[] = [];
-  spacing.nodeIds.forEach(nodeId => {
-    const node = figma.getNodeById(nodeId) as SceneNode;
+  for (const nodeId of spacing.nodeIds) {
+    const node = await figma.getNodeByIdAsync(nodeId) as SceneNode;
     if (node) {
       nodes.push(node);
     }
-  });
+  }
 
   if (nodes.length > 0) {
     figma.currentPage.selection = nodes;
@@ -212,6 +315,137 @@ function highlightSpacing(spacingId: string) {
     figma.ui.postMessage({ 
       type: 'highlighted', 
       message: `Selected ${nodes.length} component${nodes.length > 1 ? 's' : ''} for "${spacing.name}"` 
+    });
+  }
+}
+
+async function highlightGroup(nodeIds: string[]) {
+  const nodes: SceneNode[] = [];
+  for (const nodeId of nodeIds) {
+    const node = await figma.getNodeByIdAsync(nodeId) as SceneNode;
+    if (node) {
+      nodes.push(node);
+    }
+  }
+
+  if (nodes.length > 0) {
+    figma.currentPage.selection = nodes;
+    figma.viewport.scrollAndZoomIntoView(nodes);
+    
+    figma.ui.postMessage({ 
+      type: 'highlighted', 
+      message: `Selected ${nodes.length} component${nodes.length > 1 ? 's' : ''} in group` 
+    });
+  }
+}
+
+async function modifySpacing(nodeIds: string[], newSpacing: number) {
+  let modifiedCount = 0;
+  
+  for (const nodeId of nodeIds) {
+    const node = await figma.getNodeByIdAsync(nodeId);
+    if (!node) continue;
+
+    try {
+      if (node.type === 'FRAME' || node.type === 'COMPONENT' || node.type === 'INSTANCE') {
+        const frameNode = node as FrameNode;
+        
+        // Modify auto-layout spacing
+        if (frameNode.layoutMode !== 'NONE') {
+          frameNode.itemSpacing = newSpacing;
+          modifiedCount++;
+        }
+        
+        // Modify padding if it's a padding-related spacing
+        if (frameNode.paddingLeft !== undefined) {
+          frameNode.paddingLeft = newSpacing;
+          frameNode.paddingRight = newSpacing;
+          frameNode.paddingTop = newSpacing;
+          frameNode.paddingBottom = newSpacing;
+          modifiedCount++;
+        }
+      }
+    } catch (error) {
+      console.error('Error modifying spacing:', error);
+    }
+  }
+
+  figma.ui.postMessage({ 
+    type: 'spacing-modified', 
+    message: `Modified spacing for ${modifiedCount} component${modifiedCount > 1 ? 's' : ''} to ${newSpacing}px` 
+  });
+
+  // Re-analyze to update the UI with new values
+  if (figma.currentPage.selection.length > 0) {
+    const targetNode = figma.currentPage.selection[0];
+    if (targetNode.type === 'FRAME' || targetNode.type === 'COMPONENT' || targetNode.type === 'INSTANCE') {
+      const analysis = analyzeSpacing(targetNode as FrameNode);
+      currentSpacingData = analysis;
+      figma.ui.postMessage({ type: 'spacing-data', data: analysis });
+    }
+  }
+}
+
+async function renameNode(nodeId: string, newName: string) {
+  const node = await figma.getNodeByIdAsync(nodeId);
+  if (node) {
+    const oldName = node.name;
+    node.name = newName;
+    
+    figma.ui.postMessage({ 
+      type: 'node-renamed', 
+      message: `Renamed "${oldName}" to "${newName}"` 
+    });
+
+    // Re-analyze to update the UI with new names
+    if (figma.currentPage.selection.length > 0) {
+      const targetNode = figma.currentPage.selection[0];
+      if (targetNode.type === 'FRAME' || targetNode.type === 'COMPONENT' || targetNode.type === 'INSTANCE') {
+        const analysis = analyzeSpacing(targetNode as FrameNode);
+        currentSpacingData = analysis;
+        figma.ui.postMessage({ type: 'spacing-data', data: analysis });
+      }
+    }
+  }
+}
+
+function highlightByName(nodeName: string) {
+  // Search for nodes with the given name on the current page
+  const matchingNodes: SceneNode[] = [];
+  
+  function searchNode(node: SceneNode) {
+    if (node.name === nodeName) {
+      matchingNodes.push(node);
+    }
+    
+    if ('children' in node) {
+      node.children.forEach(child => {
+        if ('name' in child) {
+          searchNode(child as SceneNode);
+        }
+      });
+    }
+  }
+
+  // Search through all nodes on the current page
+  figma.currentPage.children.forEach(child => {
+    if ('name' in child) {
+      searchNode(child as SceneNode);
+    }
+  });
+
+  if (matchingNodes.length > 0) {
+    figma.currentPage.selection = matchingNodes;
+    figma.viewport.scrollAndZoomIntoView(matchingNodes);
+    
+    figma.ui.postMessage({ 
+      type: 'highlighted', 
+      message: `Selected ${matchingNodes.length} node${matchingNodes.length > 1 ? 's' : ''} named "${nodeName}"` 
+    });
+  } else {
+    figma.ui.postMessage({ 
+      type: 'highlighted', 
+      message: `No nodes found with name "${nodeName}"` 
     });
   }
 }
