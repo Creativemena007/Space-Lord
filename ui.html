@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 16px;
+            font-size: 14px;
+            background: #ffffff;
+        }
+        
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        
+        h2 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        button {
+            background: #18a0fb;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 16px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        button:hover {
+            background: #1591ea;
+        }
+        
+        button.secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+        
+        button.secondary:hover {
+            background: #e0e0e0;
+        }
+        
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #e0e0e0;
+            margin-bottom: 16px;
+        }
+        
+        .tab {
+            padding: 8px 16px;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .tab.active {
+            border-bottom-color: #18a0fb;
+            color: #18a0fb;
+        }
+        
+        .content {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .spacing-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+        }
+        
+        .spacing-item:hover {
+            background: #f8f9fa;
+            margin: 0 -8px;
+            padding: 8px;
+            border-radius: 4px;
+        }
+        
+        .spacing-name {
+            flex: 1;
+            font-size: 12px;
+            color: #333;
+        }
+        
+        .spacing-value {
+            font-weight: 600;
+            font-size: 12px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            margin-left: 8px;
+        }
+        
+        .auto-layout { background: #e7f3ff; color: #0066cc; }
+        .manual { background: #fff2e7; color: #cc6600; }
+        .padding { background: #e7ffe7; color: #00aa00; }
+        
+        .summary {
+            background: #f8f9fa;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+            font-size: 12px;
+        }
+        
+        .summary-title {
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        
+        .summary-item {
+            margin: 4px 0;
+        }
+        
+        .error {
+            background: #ffe6e6;
+            color: #cc0000;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+            font-size: 12px;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #666;
+            font-size: 12px;
+        }
+        
+        .export-section {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid #e0e0e0;
+        }
+        
+        .export-buttons {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .export-buttons button {
+            flex: 1;
+            font-size: 11px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2>Spacing Inspector</h2>
+        <button id="analyze">Analyze</button>
+    </div>
+    
+    <div id="error" class="error" style="display: none;"></div>
+    
+    <div id="empty-state" class="empty-state">
+        Select a frame, component, or instance and click "Analyze" to inspect spacing.
+    </div>
+    
+    <div id="results" style="display: none;">
+        <div id="summary" class="summary"></div>
+        
+        <div class="tabs">
+            <div class="tab active" data-tab="all">All</div>
+            <div class="tab" data-tab="auto-layout">Auto-layout</div>
+            <div class="tab" data-tab="manual">Manual</div>
+            <div class="tab" data-tab="padding">Padding</div>
+        </div>
+        
+        <div class="content">
+            <div id="spacing-list"></div>
+        </div>
+        
+        <div class="export-section">
+            <div class="export-buttons">
+                <button id="export-json" class="secondary">Export JSON</button>
+                <button id="export-csv" class="secondary">Export CSV</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentData = null;
+        let currentTab = 'all';
+
+        // Tab switching
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                currentTab = tab.dataset.tab;
+                if (currentData) {
+                    displaySpacings(currentData.spacings);
+                }
+            });
+        });
+
+        // Analyze button
+        document.getElementById('analyze').addEventListener('click', () => {
+            parent.postMessage({ pluginMessage: { type: 'analyze-spacing' } }, '*');
+        });
+
+        // Export buttons
+        document.getElementById('export-json').addEventListener('click', () => {
+            if (currentData) {
+                downloadFile('spacing-analysis.json', JSON.stringify(currentData, null, 2));
+            }
+        });
+
+        document.getElementById('export-csv').addEventListener('click', () => {
+            if (currentData) {
+                const csv = convertToCSV(currentData.spacings);
+                downloadFile('spacing-analysis.csv', csv);
+            }
+        });
+
+        // Message handler
+        window.onmessage = (event) => {
+            const { type, data, message } = event.data.pluginMessage;
+            
+            if (type === 'spacing-data') {
+                currentData = data;
+                showResults(data);
+            } else if (type === 'error') {
+                showError(message);
+            } else if (type === 'highlighted') {
+                showFeedback(message);
+            }
+        };
+
+        function showError(message) {
+            document.getElementById('error').textContent = message;
+            document.getElementById('error').style.display = 'block';
+            document.getElementById('results').style.display = 'none';
+            document.getElementById('empty-state').style.display = 'none';
+        }
+
+        function showResults(data) {
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('empty-state').style.display = 'none';
+            document.getElementById('results').style.display = 'block';
+            
+            displaySummary(data.summary);
+            displaySpacings(data.spacings);
+        }
+
+        function displaySummary(summary) {
+            const summaryEl = document.getElementById('summary');
+            const mostCommon = summary.mostCommon.slice(0, 3);
+            
+            summaryEl.innerHTML = `
+                <div class="summary-title">Analysis Summary</div>
+                <div class="summary-item"><strong>Total spacings:</strong> ${summary.totalSpacings}</div>
+                <div class="summary-item"><strong>Most common:</strong> ${mostCommon.map(item => `${item.value}px (${item.count}×)`).join(', ')}</div>
+                ${summary.outliers.length > 0 ? `<div class="summary-item"><strong>Outliers:</strong> ${summary.outliers.join('px, ')}px</div>` : ''}
+            `;
+        }
+
+        function displaySpacings(spacings) {
+            const filteredSpacings = currentTab === 'all' ? spacings : spacings.filter(s => s.type === currentTab);
+            const listEl = document.getElementById('spacing-list');
+            
+            if (filteredSpacings.length === 0) {
+                listEl.innerHTML = '<div class="empty-state">No spacings found for this category.</div>';
+                return;
+            }
+            
+            listEl.innerHTML = filteredSpacings.map(spacing => `
+                <div class="spacing-item" onclick="highlightSpacing('${spacing.id}')">
+                    <div class="spacing-name">${spacing.name}</div>
+                    <div class="spacing-value ${spacing.type}">${spacing.value}px</div>
+                </div>
+            `).join('');
+        }
+
+        function highlightSpacing(spacingId) {
+            parent.postMessage({ pluginMessage: { type: 'highlight-spacing', nodeId: spacingId } }, '*');
+        }
+
+        function downloadFile(filename, content) {
+            const blob = new Blob([content], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function convertToCSV(spacings) {
+            const headers = ['Name', 'Type', 'Value', 'Direction', 'Components'];
+            const rows = spacings.map(s => [
+                s.name,
+                s.type,
+                s.value,
+                s.direction,
+                s.components.join(' → ')
+            ]);
+            
+            return [headers, ...rows].map(row => 
+                row.map(field => `"${field}"`).join(',')
+            ).join('\n');
+        }
+
+        function showFeedback(message) {
+            // Create a temporary feedback element
+            const feedback = document.createElement('div');
+            feedback.style.cssText = `
+                position: fixed;
+                bottom: 20px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: #333;
+                color: white;
+                padding: 8px 16px;
+                border-radius: 4px;
+                font-size: 12px;
+                z-index: 1000;
+            `;
+            feedback.textContent = message;
+            document.body.appendChild(feedback);
+            
+            // Remove after 3 seconds
+            setTimeout(() => {
+                if (feedback.parentNode) {
+                    feedback.parentNode.removeChild(feedback);
+                }
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
