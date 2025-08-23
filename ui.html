@@ -89,6 +89,26 @@
             background: #18a0fb;
             color: white;
         }
+
+        .depth-filter {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 12px;
+            align-items: center;
+        }
+
+        .depth-filter label {
+            font-size: 11px;
+            color: #666;
+            margin-right: 8px;
+        }
+
+        .depth-filter select {
+            padding: 4px 8px;
+            font-size: 11px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
         
         .content {
             max-height: 400px;
@@ -201,6 +221,29 @@
             font-size: 10px;
             color: #999;
             margin-left: 4px;
+        }
+
+        .component-depth {
+            display: inline-block;
+            width: 20px;
+            font-size: 10px;
+            color: #666;
+            text-align: center;
+            margin-right: 4px;
+        }
+
+        .depth-0 { background: #e7f3ff; }
+        .depth-1 { background: #fff2e7; margin-left: 16px; }
+        .depth-2 { background: #e7ffe7; margin-left: 32px; }
+        .depth-3 { background: #f0e7ff; margin-left: 48px; }
+        .depth-4 { background: #ffe7f0; margin-left: 64px; }
+
+        .hierarchy-path {
+            font-size: 10px;
+            color: #888;
+            font-style: italic;
+            display: block;
+            margin-top: 2px;
         }
 
         .edit-input {
@@ -316,6 +359,18 @@
             <div class="tab" data-tab="padding">Padding</div>
         </div>
         
+        <div class="depth-filter">
+            <label>Show depth:</label>
+            <select id="depth-filter">
+                <option value="all">All levels</option>
+                <option value="0">Root only</option>
+                <option value="1">Up to level 1</option>
+                <option value="2">Up to level 2</option>
+                <option value="3">Up to level 3</option>
+                <option value="4">Up to level 4+</option>
+            </select>
+        </div>
+        
         <div class="content">
             <div id="spacing-groups" style="display: block;"></div>
             <div id="spacing-list" style="display: none;"></div>
@@ -333,6 +388,7 @@
         let currentData = null;
         let currentTab = 'all';
         let currentView = 'groups';
+        let currentDepthFilter = 'all';
 
         // View toggle
         document.getElementById('view-groups').addEventListener('click', () => {
@@ -361,6 +417,12 @@
                 currentTab = tab.dataset.tab;
                 if (currentData) displayContent();
             });
+        });
+
+        // Depth filter
+        document.getElementById('depth-filter').addEventListener('change', (e) => {
+            currentDepthFilter = e.target.value;
+            if (currentData) displayContent();
         });
 
         // Analyze button
@@ -434,11 +496,22 @@
         }
 
         function displayGroups(groups) {
-            const filteredGroups = currentTab === 'all' ? groups : groups.filter(g => g.type === currentTab);
+            let filteredGroups = currentTab === 'all' ? groups : groups.filter(g => g.type === currentTab);
+            
+            // Apply depth filtering
+            if (currentDepthFilter !== 'all') {
+                const maxDepth = parseInt(currentDepthFilter);
+                filteredGroups = filteredGroups.map(group => ({
+                    ...group,
+                    components: group.components.filter(c => c.depth <= maxDepth),
+                    count: group.components.filter(c => c.depth <= maxDepth).length
+                })).filter(group => group.count > 0);
+            }
+            
             const groupsEl = document.getElementById('spacing-groups');
             
             if (filteredGroups.length === 0) {
-                groupsEl.innerHTML = '<div class="empty-state">No spacing groups found for this category.</div>';
+                groupsEl.innerHTML = '<div class="empty-state">No spacing groups found for this category and depth level.</div>';
                 return;
             }
 
@@ -456,10 +529,12 @@
                     </div>
                     <div class="group-content" id="group-${group.value}-${group.type}">
                         ${group.components.map(component => `
-                            <div class="component-item">
+                            <div class="component-item depth-${Math.min(component.depth, 4)}">
+                                <div class="component-depth">${component.depth}</div>
                                 <div class="component-name" onclick="highlightComponent('${component.nodeId}')" style="cursor: pointer; flex: 1;">
                                     ${component.name}
                                     <span class="component-parent" onclick="event.stopPropagation(); highlightParent('${component.parentName}')" style="cursor: pointer; text-decoration: underline;">in ${component.parentName}</span>
+                                    <div class="hierarchy-path">${component.hierarchy}</div>
                                 </div>
                                 <button onclick="event.stopPropagation(); renameComponent('${component.nodeId}', '${component.name}')" class="secondary">Rename</button>
                             </div>
@@ -470,19 +545,28 @@
         }
 
         function displaySpacings(spacings) {
-            const filteredSpacings = currentTab === 'all' ? spacings : spacings.filter(s => s.type === currentTab);
+            let filteredSpacings = currentTab === 'all' ? spacings : spacings.filter(s => s.type === currentTab);
+            
+            // Apply depth filtering
+            if (currentDepthFilter !== 'all') {
+                const maxDepth = parseInt(currentDepthFilter);
+                filteredSpacings = filteredSpacings.filter(s => (s.depth || 0) <= maxDepth);
+            }
+            
             const listEl = document.getElementById('spacing-list');
             
             if (filteredSpacings.length === 0) {
-                listEl.innerHTML = '<div class="empty-state">No spacings found for this category.</div>';
+                listEl.innerHTML = '<div class="empty-state">No spacings found for this category and depth level.</div>';
                 return;
             }
             
             listEl.innerHTML = filteredSpacings.map(spacing => `
-                <div class="spacing-item">
+                <div class="spacing-item depth-${Math.min(spacing.depth || 0, 4)}">
+                    <div class="component-depth">${spacing.depth || 0}</div>
                     <div class="spacing-name" onclick="highlightSpacing('${spacing.id}')" style="cursor: pointer; flex: 1;">
                         ${spacing.name}
                         ${spacing.parentName ? `<span class="component-parent" onclick="event.stopPropagation(); highlightParent('${spacing.parentName}')" style="cursor: pointer; text-decoration: underline;">in ${spacing.parentName}</span>` : ''}
+                        ${spacing.hierarchy ? `<div class="hierarchy-path">${spacing.hierarchy}</div>` : ''}
                     </div>
                     <div class="spacing-value ${spacing.type}">${spacing.value}px</div>
                 </div>
@@ -542,8 +626,12 @@
         }
 
         function renameComponent(nodeId, currentName) {
+            console.log('Rename button clicked for:', currentName, 'nodeId:', nodeId);
             const newName = prompt(`Enter new name for "${currentName}":`);
+            console.log('User entered new name:', newName);
+            
             if (newName && newName.trim() !== '') {
+                console.log('Sending rename message to plugin');
                 parent.postMessage({ 
                     pluginMessage: { 
                         type: 'rename-node', 
@@ -551,6 +639,8 @@
                         newName: newName.trim()
                     } 
                 }, '*');
+            } else {
+                console.log('Rename cancelled or empty name');
             }
         }
 

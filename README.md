@@ -8,6 +8,8 @@ A comprehensive Figma plugin for analyzing, managing, and standardizing spacing 
 - **Grouped View**: See which components use each spacing value
 - **Usage Count**: Understand spacing frequency and patterns
 - **Smart Organization**: Group by spacing value with expandable details
+- **Nested Analysis**: Recursively analyze all nested components and instances
+- **Hierarchy Visualization**: See component depth and parent-child relationships
 
 ### **Direct Editing & Management**
 - **Bulk Spacing Updates**: Modify spacing for multiple components simultaneously
@@ -42,6 +44,9 @@ The plugin provides:
 - Group components by spacing value (e.g., "24px spacing (8 components)")
 - Expandable details showing which specific components use each spacing
 - Bulk operations on entire spacing groups
+- **Nested Component Discovery**: Find spacing in deeply nested component instances
+- **Depth Filtering**: View specific nesting levels (Root only, Level 1, Level 2, etc.)
+- **Visual Hierarchy**: Color-coded depth indicators and indented layout
 
 ### **Direct Actions**
 - **Select All**: Highlight all components using a specific spacing value
